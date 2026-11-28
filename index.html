@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT Video & Audio Downloader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen flex flex-col justify-between font-sans">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
+    <div class="max-w-4xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="bg-red-600 text-white font-extrabold px-2.5 py-1 rounded-lg text-sm tracking-wide">YT</span>
+        <h1 class="text-xl font-bold tracking-tight">FastSaver <span class="text-red-500">Pro</span></h1>
+      </div>
+      <span class="text-xs text-slate-400 bg-slate-800/80 px-2.5 py-1 rounded-full">MP4 &amp; Audio</span>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-3xl w-full mx-auto px-4 py-10 flex-grow">
+    <div class="text-center mb-8">
+      <h2 class="text-3xl sm:text-4xl font-extrabold mb-3">YouTube Video Downloader</h2>
+      <p class="text-slate-400 text-sm sm:text-base">YouTube Video ya Shorts ka link paste karein aur direct download karein.</p>
+    </div>
+
+    <!-- Top Ad Slot (Adsterra Banner Code Yahan Paste Kar Sakte Hain) -->
+    <div id="ad-top" class="my-4 text-center"></div>
+
+    <!-- Input Box -->
+    <div class="bg-slate-900 border border-slate-800 p-3 rounded-2xl shadow-xl flex flex-col sm:flex-row gap-3">
+      <div class="relative flex-grow flex items-center">
+        <input
+          id="videoUrl"
+          type="text"
+          placeholder="https://www.youtube.com/watch?v=..."
+          class="w-full bg-slate-950 border border-slate-700 focus:border-red-500 focus:outline-none rounded-xl px-4 py-3.5 pr-20 text-sm text-white placeholder-slate-500"
+        />
+        <button
+          onclick="pasteLink()"
+          type="button"
+          class="absolute right-2 bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 px-3 py-1.5 rounded-lg transition"
+        >
+          Paste
+        </button>
+      </div>
+      <button
+        id="fetchBtn"
+        onclick="fetchVideoData()"
+        class="bg-red-600 hover:bg-red-700 active:scale-95 transition font-semibold px-6 py-3.5 rounded-xl text-sm whitespace-nowrap shadow-lg shadow-red-600/20"
+      >
+        Download
+      </button>
+    </div>
+
+    <!-- Error Box -->
+    <div id="errorBox" class="hidden mt-5 bg-red-950/70 border border-red-700 text-red-200 px-4 py-3 rounded-xl text-sm"></div>
+
+    <!-- Loading Spinner -->
+    <div id="loader" class="hidden mt-10 text-center">
+      <div class="inline-block w-9 h-9 border-4 border-red-500 border-t-transparent rounded-full animate-spin"></div>
+      <p class="text-slate-400 text-sm mt-3">Video links fetch ho rahe hain...</p>
+    </div>
+
+    <!-- Result Card -->
+    <div id="resultCard" class="hidden mt-8 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+      <div class="p-5 sm:flex gap-5 items-center border-b border-slate-800">
+        <img id="thumb" src="" alt="Thumbnail" class="w-full sm:w-52 h-32 object-cover rounded-xl mb-4 sm:mb-0 bg-slate-800" />
+        <div>
+          <h3 id="videoTitle" class="font-bold text-lg leading-snug line-clamp-2">Video Title</h3>
+          <p id="channelName" class="text-slate-400 text-xs mt-1.5">Channel</p>
+        </div>
+      </div>
+
+      <!-- Download Formats -->
+      <div class="p-5">
+        <h4 class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-3">Download Options</h4>
+        <div id="formatsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+      </div>
+    </div>
+
+    <!-- Bottom Ad Slot -->
+    <div id="ad-bottom" class="my-6 text-center"></div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800 py-5 text-center text-xs text-slate-500">
+    Personal use only. Respect copyright &amp; YouTube Terms of Service.
+  </footer>
+
+  <script>
+    const RAPIDAPI_KEY = "37db93a954msh1979ff074282406p18db5ejsn2700f929787b";
+    const RAPIDAPI_HOST = "ytstream-download-youtube-videos.p.rapidapi.com";
+
+    async function pasteLink() {
+      try {
+        const text = await navigator.clipboard.readText();
+        document.getElementById("videoUrl").value = text;
+      } catch (err) {
+        showError("Clipboard permission blocked hai, link manually paste karein.");
+      }
+    }
+
+    function extractVideoID(url) {
+      const regex = /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
+      const match = url.match(regex);
+      return match ? match[1] : null;
+    }
+
+    function showError(msg) {
+      const box = document.getElementById("errorBox");
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    function hideError() {
+      document.getElementById("errorBox").classList.add("hidden");
+    }
+
+    function formatDuration(sec) {
+      const total = parseInt(sec || 0, 10);
+      const mins = Math.floor(total / 60);
+      const remSec = total % 60;
+      return `${mins}:${remSec < 10 ? "0" : ""}${remSec}`;
+    }
+
+    async function fetchVideoData() {
+      hideError();
+      const urlInput = document.getElementById("videoUrl").value.trim();
+      const videoId = extractVideoID(urlInput);
+
+      if (!videoId) {
+        showError("Sahi YouTube video ya Shorts link paste karein.");
+        return;
+      }
+
+      const loader = document.getElementById("loader");
+      const resultCard = document.getElementById("resultCard");
+      const fetchBtn = document.getElementById("fetchBtn");
+
+      loader.classList.remove("hidden");
+      resultCard.classList.add("hidden");
+      fetchBtn.disabled = true;
+      fetchBtn.classList.add("opacity-60");
+
+      try {
+        const response = await fetch(`https://${RAPIDAPI_HOST}/dl?id=${videoId}&cgeo=IN`, {
+          method: "GET",
+          headers: {
+            "x-rapidapi-key": RAPIDAPI_KEY,
+            "x-rapidapi-host": RAPIDAPI_HOST
+          }
+        });
+
+        const data = await response.json();
+
+        if (response.status === 403) {
+          throw new Error("API subscribe nahi hai — RapidAPI par YTStream ka $0.00 Basic plan subscribe karein.");
+        }
+
+        if (!response.ok || data.status === "fail") {
+          throw new Error(data.msg || data.message || "Video fetch nahi ho paya. Quota check karein.");
+        }
+
+        renderResult(data);
+      } catch (error) {
+        showError("Error: " + error.message);
+      } finally {
+        loader.classList.add("hidden");
+        fetchBtn.disabled = false;
+        fetchBtn.classList.remove("opacity-60");
+      }
+    }
+
+    function renderResult(data) {
+      const thumbs = data.thumbnail || [];
+      document.getElementById("thumb").src = thumbs.length ? thumbs[thumbs.length - 1].url : "";
+      document.getElementById("videoTitle").textContent = data.title || "YouTube Video";
+      document.getElementById("channelName").textContent =
+        `${data.channelTitle || "YouTube"} • Duration: ${formatDuration(data.lengthSeconds)}`;
+
+      const formatsList = document.getElementById("formatsList");
+      formatsList.innerHTML = "";
+
+      // 1. Video + Audio Combined MP4 Formats
+      const formats = data.formats || [];
+      formats.forEach((item) => {
+        if (!item.url) return;
+        const quality = item.qualityLabel || "MP4";
+        const sizeMB = item.contentLength
+          ? (parseInt(item.contentLength, 10) / (1024 * 1024)).toFixed(1) + " MB"
+          : "MP4";
+
+        const btn = document.createElement("a");
+        btn.href = item.url;
+        btn.target = "_blank";
+        btn.rel = "noopener noreferrer";
+        btn.className =
+          "flex items-center justify-between bg-slate-950 hover:bg-slate-800 border border-slate-700 px-4 py-3.5 rounded-xl transition";
+        btn.innerHTML = `
+          <div>
+            <span class="font-semibold text-sm text-white">${quality}</span>
+            <span class="ml-2 text-xs bg-red-600/20 text-red-400 px-2 py-0.5 rounded">Video + Audio</span>
+          </div>
+          <span class="text-xs text-emerald-400 font-semibold">${sizeMB} ↓</span>
+        `;
+        formatsList.appendChild(btn);
+      });
+
+      // 2. Best Audio-Only Stream (M4A)
+      const audioFormats = (data.adaptiveFormats || []).filter(
+        (f) => f.mimeType && f.mimeType.includes("audio/mp4") && f.url
+      );
+
+      if (audioFormats.length > 0) {
+        const bestAudio = audioFormats[audioFormats.length - 1];
+        const audioSize = bestAudio.contentLength
+          ? (parseInt(bestAudio.contentLength, 10) / (1024 * 1024)).toFixed(1) + " MB"
+          : "M4A";
+
+        const audioBtn = document.createElement("a");
+        audioBtn.href = bestAudio.url;
+        audioBtn.target = "_blank";
+        audioBtn.rel = "noopener noreferrer";
+        audioBtn.className =
+          "flex items-center justify-between bg-slate-950 hover:bg-slate-800 border border-slate-700 px-4 py-3.5 rounded-xl transition";
+        audioBtn.innerHTML = `
+          <div>
+            <span class="font-semibold text-sm text-white">Audio (M4A)</span>
+            <span class="ml-2 text-xs bg-blue-600/20 text-blue-400 px-2 py-0.5 rounded">Audio Only</span>
+          </div>
+          <span class="text-xs text-emerald-400 font-semibold">${audioSize} ↓</span>
+        `;
+        formatsList.appendChild(audioBtn);
+      }
+
+      if (!formatsList.children.length) {
+        showError("Is video ke liye koi direct download format available nahi hai.");
+        return;
+      }
+
+      document.getElementById("resultCard").classList.remove("hidden");
+    }
+  </script>
+</body>
+</html>
